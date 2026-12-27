@@ -67,7 +67,7 @@ The order differs from upstream on purpose: an uncommitted diff is invisible to 
 2. **Resolve the committed HEAD SHA**: `git rev-parse HEAD`.
 3. **Check the range before reviewing it.** `git diff --stat <fixed-point> <head-sha>` and `git log <fixed-point>..<head-sha> --oneline` must be non-empty and name the ticket's work. An empty range is reported and the review stops; a range that names work the ticket did not ask about is reported and tightened by asking for a better fixed point.
 4. **Load `skills/engineering/code-review/SKILL.md` in this session** and follow it. If `code-review` is not loaded, stop the review step and report the missing dependency; do not invent a substitute review.
-5. **Pass the fixed point from step 3** and let that skill pin the range (the reference supplied, the merge-base SHA, the reviewed HEAD SHA) and run its two axes as it defines them: **Standards** and **Spec** in separate fresh contexts, launched one at a time, the second only after the first has returned, never two model requests live. Keep the axes separate and the report two sections; do not blend a verdict.
+5. **Pass the fixed point from step 3** and let that skill pin the range (the reference supplied, the merge-base SHA, the reviewed HEAD SHA) and run its two axes as it defines them: **Standards** and **Spec** in separate fresh contexts, launched one at a time, the second only after the first has returned, never two model requests live. The `code-review` skill must write the diff artifact `.pi/review-<head-sha>.diff` from those resolved SHAs, verify it against `git diff --stat`, and only then launch a reviewer. If it launches a reviewer without that artifact, or with a mismatched one, stop the review and report the missing artifact instead of reviewing from a summary. Keep the axes separate and the report two sections; do not blend a verdict.
 6. **Report the findings; act on none of them.** `code-review` is diagnostic, and this skill does not apply speculative suggestions on the reviewer's behalf. The human decides what to fix.
 7. **Coverage is stated, not assumed.** If a reviewer could not obtain complete evidence or reports partial coverage, say so and do not present the review as comprehensive.
 8. **Corrections come later, and only on approval.** A fix the human asks for is committed separately and reviewed as a **delta** from the previous reviewed HEAD SHA to the new one, labelled as a delta rather than a reapproval of everything. Do not re-run the review until the report comes back clean.
@@ -81,7 +81,7 @@ The run ends at a local implementation commit and a review report. It does not p
 Close the session with:
 
 - The ticket implemented (number and the title you fetched) and the specification it came from: repository-relative path plus the commit you pinned.
-- The branch, the fixed-point SHA recorded in step 3, and the implementation commit SHA.
+- The branch, the fixed-point SHA recorded in step 3, and the implementation commit SHA. The diff artifact `.pi/review-<head-sha>.diff` was written, verified, and deleted after the review; a leftover artifact is a defect to clean up, not evidence to keep.
 - The test and typecheck commands run and their results, and any that could not run.
 - The review findings under `## Standards` and `## Spec`, opened with the pinned range, plus which review mode ran and its coverage.
 - Remaining concerns: unverified capabilities, unrun tests, partial coverage, conflicts you reported.
