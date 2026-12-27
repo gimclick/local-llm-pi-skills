@@ -69,20 +69,27 @@ Each smell reads *what it is* → *how to fix*; match it against the diff:
 - **Middle Man**: a class or function that mostly just delegates onward. → cut it, call the real target direct.
 - **Refused Bequest**: a subclass or implementer that ignores or overrides most of what it inherits. → drop the inheritance, use composition.
 
-### 4. Prepare the evidence, then review one axis at a time
+### 4. Write the diff artifact, then review one axis at a time
 
-The reviewers are read-only: Pi's packaged `reviewer` agent has read, grep, find and ls, and no shell, so it cannot run `git diff` or resolve a ref itself. The parent is the only one that can produce the diff, so it produces it once and hands it over.
+The reviewers are read-only: Pi's packaged `reviewer` agent has read, grep, find and ls, and no shell, so it cannot run `git diff` or resolve a ref itself. The parent is the only one that can produce the diff, so it writes it once to a file and hands the reviewer the path. Do not paste the diff into the brief: a paste can be truncated or summarised on the way in, and the reviewer then reviews a summary instead of the code. The artifact is the evidence, and the reviewer reads it with its `read` tool, re-reading with `offset` and `limit` until the whole file is covered.
 
-Collect the evidence in the parent before delegating:
+Write the artifact in the parent before delegating, at `.pi/review-<head-sha>.diff` (the reviewed HEAD SHA, so two ranges never share a file):
 
-- The full diff text of `<merge-base-sha>` against `<head-sha>`. The actual diff, not a summary, not a file list, not a paraphrase.
-- The commit list from `git log <merge-base-sha>..<head-sha> --oneline`.
-- The three identifiers from step 1: the supplied reference, the merge-base SHA, the reviewed HEAD SHA.
-- The axis-specific evidence: for Standards, the standards-source files found in step 3, pasted in full; for Spec, the spec source found in step 2, as its repository-relative path plus the commit that holds it, and its full text.
+```bash
+mkdir -p .pi
+git diff --no-color --no-ext-diff <merge-base-sha> <head-sha> > .pi/review-<head-sha>.diff
+```
 
-Check the evidence is complete before delegating. Compare the text you will send against `git diff --stat <merge-base-sha> <head-sha>`: every file in the stat is present, and the added and removed line counts match. The same check binds the axis evidence: every standards file found in step 3 is pasted in full, and the spec text is the version held at the reviewed HEAD SHA.
+Then verify it before launching any reviewer:
 
-One axis is one reviewer with one context, so one brief must carry the whole diff for that axis. Where it will not fit, do not split the range across two calls for the same axis: that is a second reviewer, and stitching two partial reviews back together presents them as one review of the range. Ask the user for a tighter fixed point instead, or review the narrower set they name as separate labelled reviews. If a partial pass is what the user asked for, label that axis's report **partial coverage** and name the files and hunks reviewed and the ones left out. Never present a partial review as covering the whole range, and never substitute a summary for the code.
+- The artifact exists and is non-empty.
+- `git diff --stat <merge-base-sha> <head-sha>` lists exactly the files in the artifact, and the per-file added and removed line counts match. A mismatch means the artifact does not match the pinned range: stop, do not delegate, and report the mismatch.
+- The commit list from `git log <merge-base-sha>..<head-sha> --oneline` is collected, and the three identifiers from step 1 are recorded.
+- The axis evidence is complete: every standards file found in step 3 is pasted in full, and the spec text is the version held at the reviewed HEAD SHA.
+
+Fail here, before any reviewer is launched, rather than inside one: no artifact, an empty artifact, or a stat mismatch is a stop, and the artifact is deleted. The reviewer must report **partial coverage** naming any file or hunk it could not read from the artifact, rather than presenting a partial read as a complete review.
+
+One axis is one reviewer with one context, so one brief must name the whole artifact for that axis. Where the range is too large to review responsibly, do not split the range across two calls for the same axis: that is a second reviewer, and stitching two partial reviews back together presents them as one review of the range. Ask the user for a tighter fixed point instead, or review the narrower set they name as separate labelled reviews. If a partial pass is what the user asked for, label that axis's report **partial coverage** and name the files and hunks reviewed and the ones left out. Never present a partial review as covering the whole range, and never substitute a summary for the code.
 
 Then run the two reviews in sequence, one fresh context each:
 
@@ -95,14 +102,14 @@ Never issue the two calls together, and never let two model requests be live at 
 
 **Standards reviewer brief** carries:
 
-- The pinned range (the three identifiers) and the full diff text.
+- The pinned range (the three identifiers) and the diff artifact path `.pi/review-<head-sha>.diff`. The first instruction is to read that file in full, with `offset` and `limit` if a single read truncates, before reviewing anything else. The artifact is the only diff evidence: do not review from a summary, a file list, or memory of the code.
 - The commit list.
 - The standards-source files you found in step 3, **plus the smell baseline from step 3** pasted in full (the reviewer has no other access to it).
 - The ask: "Report, per file/hunk where relevant, (a) every place the diff violates a documented standard: cite the standard (file + the rule); and (b) any baseline smell you spot: name it and quote the hunk. Distinguish hard violations from judgement calls: documented-standard breaches can be hard, but baseline smells are always judgement calls, and a documented repo standard overrides the baseline. Skip anything tooling enforces. Under 400 words."
 
 **Spec reviewer brief** carries:
 
-- The pinned range and the full diff text.
+- The pinned range and the diff artifact path `.pi/review-<head-sha>.diff`. The first instruction is to read that file in full, with `offset` and `limit` if a single read truncates, before reviewing anything else. The artifact is the only diff evidence: do not review from a summary, a file list, or memory of the code.
 - The commit list.
 - The path or fetched contents of the spec.
 - The ask: "Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour in the diff that wasn't asked for (scope creep); (c) requirements that look implemented but where the implementation looks wrong. Quote the spec line for each finding. Under 400 words."
@@ -119,7 +126,7 @@ Open the report with the pinned range exactly as resolved in step 1: the referen
 
 State which mode ran: two sequential fresh-context reviewers, or the foreground-only fallback. State the coverage too: whether each axis reviewed the whole range or only part of it, naming what was left out where it is partial.
 
-Present the two reports under `## Standards` and `## Spec` headings, verbatim or lightly cleaned. Do **not** merge or rerank findings, because the two axes are deliberately separate (see _Why two axes_).
+Present the two reports under `## Standards` and `## Spec` headings, verbatim or lightly cleaned. Do **not** merge or rerank findings, because the two axes are deliberately separate (see _Why two axes_). Delete the diff artifact `.pi/review-<head-sha>.diff` once both axes have reported, and do not commit it: it is a review scratch file, not evidence to keep.
 
 End with a one-line summary: total findings per axis, and the worst issue _within each axis_ (if any). Don't pick a single winner across axes: that's the reranking the separation exists to prevent.
 
